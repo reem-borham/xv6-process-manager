@@ -6,6 +6,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "procinfo.h"
 
 uint64
 sys_exit(void)
@@ -137,4 +138,22 @@ sys_getprocs(void)
 
   kfree((char*)kbuf);
   return n;
+}
+
+uint64
+sys_getprocstats(void)
+{
+  uint64 uaddr;
+  struct procstats st;
+
+  argaddr(0, &uaddr);
+  if(uaddr == 0)
+    return -1;
+
+  // Gather under the process locks, copy to user space with no locks held.
+  if(collect_stats(&st) < 0)
+    return -1;
+  if(copyout(myproc()->pagetable, uaddr, (char*)&st, sizeof(st)) < 0)
+    return -1;
+  return st.total;
 }
