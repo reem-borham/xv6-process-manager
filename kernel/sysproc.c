@@ -105,3 +105,36 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_getprocs(void)
+{
+  uint64 uaddr;
+  int max, cap, n;
+  struct procinfo *kbuf;
+
+  argaddr(0, &uaddr);
+  argint(1, &max);
+
+  if(uaddr == 0 || max <= 0)
+    return -1;
+
+  cap = PGSIZE / sizeof(struct procinfo);
+
+  if(cap <= 0)
+    return -1;
+  if(max > cap)
+    max = cap;
+
+  kbuf = kalloc();
+  if(kbuf == 0)
+    return -1;
+
+  n = collect_procs(kbuf, max);
+  
+  if(n < 0 || copyout(myproc()->pagetable, uaddr, (char*)kbuf, n * sizeof(struct procinfo)) < 0)
+    n = -1;
+
+  kfree((char*)kbuf);
+  return n;
+}
