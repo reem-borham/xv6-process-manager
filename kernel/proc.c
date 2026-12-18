@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "procinfo.h"
 
 struct cpu cpus[NCPU];
 
@@ -684,4 +685,33 @@ procdump(void)
     printf("%d %s %s", p->pid, state, p->name);
     printf("\n");
   }
+}
+
+
+int collect_procs(struct procinfo *out,int max)
+{
+struct proc *p;
+int count=0;
+
+if (out==0 || max<=0)
+	return -1;
+for (p=proc ;p< &proc[NPROC];p++){
+
+	if (count >=max)
+		break;
+	acquire(&p->lock);
+	if(p->state != UNUSED){
+
+		memset(&out[count],0,sizeof(struct procinfo));
+		out[count].pid=p->pid;
+		out[count].state=p->state;
+		safestrcpy(out[count].name,p->name,sizeof(out[count].name));
+
+		out[count].ppid=-1;
+		out[count].sz=0;
+		count++;
+	}
+	release(&p->lock);
+}
+return count;
 }
