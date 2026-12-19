@@ -19,18 +19,19 @@ state_name(int s)
   }
 }
 
-int
-main(void)
+void
+print_procs(void)
 {
   struct procinfo procs[MAX_PROCS];
   int n = getprocs(procs, MAX_PROCS);
 
   if(n < 0){
     printf("taskmanager: getprocs failed\n");
-    exit(1);
+    return;
   }
 
-  printf("PID   PPID  STATE     SIZE       NAME\n");
+  printf("\nPID   PPID  STATE     SIZE       NAME\n");
+  printf("----------------------------------------\n");
   for(int i = 0; i < n; i++){
     printf("%d     %d     %s  %l     %s\n",
            procs[i].pid,
@@ -38,6 +39,35 @@ main(void)
            state_name(procs[i].state),
            procs[i].sz,
            procs[i].name);
+  }
+  printf("----------------------------------------\n");
+  printf("Total processes: %d\n", n);
+}
+
+int
+main(void)
+{
+  char buf[16];
+
+  while(1){
+    print_procs();
+
+    printf("\nMenu:\n");
+    printf("1. Refresh process list\n");
+    printf("2. Exit\n");
+    printf("Choose an option: ");
+
+    gets(buf, sizeof(buf));
+    int choice = atoi(buf);
+
+    if(choice == 1){
+      continue;
+    } else if(choice == 2){
+      printf("Exiting taskmanager...\n");
+      break;
+    } else {
+      printf("Invalid choice, try again.\n");
+    }
   }
 
   exit(0);
