@@ -58,7 +58,10 @@ sys_sbrk(void)
     // memory, vmfault() will allocate it.
     if(addr + n < addr)
       return -1;
-    myproc()->sz += n;
+   struct proc *p=myproc();
+  acquire(&p->lock);
+  p->sz+=n;
+release(&p->lock);
   }
   return addr;
 }

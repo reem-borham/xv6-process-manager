@@ -48,11 +48,15 @@ terminate(const char *pidstr)
   }
 
   // 5. Request termination
-  if((r = kp_request_kill(pid)) != KP_OK){
-    printf("Failed: %s.\n", kp_message(r));
-    return -1;
-  }
-
+  r= kp_check_target(pid, &info);
+ if(r!=KP_OK){
+	printf("Termination cancelled: %s.\n",kp_message(r));
+	return -1;
+}
+if((r=kp_request_kill(pid)) != KP_OK){
+printf("Failed: %s.\n",kp_message(r));
+return -1;
+}
   // 6. Report the result
   switch(kp_wait_exit(pid, 20)){
   case KP_GONE:
