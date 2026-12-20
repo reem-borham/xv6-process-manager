@@ -197,7 +197,8 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_procstat\
 	$U/_taskmanager\
-
+	$U/_killproc\
+	$U/_killtest\
 
 
 ifeq ($(LAB),util)

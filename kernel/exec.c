@@ -117,7 +117,7 @@ kexec(char *path, char **argv)
     goto bad;
 
   // a0 and a1 contain arguments to user main(argc, argv)
-  // argc is returned via the system call return
+  // argc is retuned via the system call return
   // value, which goes in a0.
   p->trapframe->a1 = sp;
 
@@ -125,13 +125,15 @@ kexec(char *path, char **argv)
   for(last=s=path; *s; s++)
     if(*s == '/')
       last = s+1;
+
+oldpagetable = p->pagetable;
+p->pagetable=pagetable;
+
 acquire(&p->lock);
-safestrcpy(p->name, last, sizeof(p->name));
+safestrcpy(p->name,last,sizeof(p->name));
+p->sz=sz;
 release(&p->lock);
-  // Commit to the user image.
-  oldpagetable = p->pagetable;
-  p->pagetable = pagetable;
-  p->sz = sz;
+
   p->trapframe->epc = elf.entry;  // initial program counter = main
   p->trapframe->sp = sp; // initial stack pointer
   proc_freepagetable(oldpagetable, oldsz);

@@ -33,7 +33,7 @@ print_procs(void)
   printf("\nPID   PPID  STATE     SIZE       NAME\n");
   printf("----------------------------------------\n");
   for(int i = 0; i < n; i++){
-    printf("%d     %d     %s  %l     %s\n",
+    printf("%d     %d     %s  %lu     %s\n",
            procs[i].pid,
            procs[i].ppid,
            state_name(procs[i].state),

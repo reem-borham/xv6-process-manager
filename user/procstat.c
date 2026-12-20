@@ -46,11 +46,10 @@ show(struct procinfo *list, int n, struct procstats *st)
 {
   printf("PID  PPID STATE  SIZE     NAME\n");
   for(int i = 0; i < n; i++)
-    printf("%d    %d    %s  %d  %s\n", list[i].pid, list[i].ppid,
-           statename[list[i].state], (int)list[i].sz, list[i].name);
-  printf("Total: %d | Running: %d | Runnable: %d | Sleeping: %d | Zombie: %d | Mem: %d bytes\n",
-         st->total, st->running, st->runnable, st->sleeping, st->zombie,
-         (int)st->totalsz);
+    printf("%d    %d    %s  %lu  %s\n", list[i].pid, list[i].ppid,
+           statename[list[i].state], list[i].sz, list[i].name);
+  printf("Total: %d | Running: %d | Runnable: %d | Sleeping: %d | Zombie: %d | Mem: %lu bytes\n",
+         st->total, st->running, st->runnable, st->sleeping, st->zombie,st->totalsz);
 }
 
 int
@@ -107,11 +106,14 @@ main(void)
   check(st.running >= 1, "stats count at least one running process");
 
   // Memory growth must show up in sz.
-  int before = me ? (int)me->sz : 0;
-  sbrk(3 * 4096);
+  uint64 before = me ? me->sz : 0;
+  if(sbrk(3 * 4096) == SBRK_ERROR){
+	printf("procstat: sbrk failed\n");
+	exit(1);
+}
   n = snapshot(list, &st);
   me = find(list, n, me_pid);
-  check(me && (int)me->sz == before + 3 * 4096, "sz grows after sbrk");
+  check(me && me->sz == before + 3 * 4096, "sz grows after sbrk");
 
   close(fds[1]);         // wakes the sleeping child so it can exit
   wait(0);
