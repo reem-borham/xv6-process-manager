@@ -199,6 +199,7 @@ UPROGS=\
 	$U/_taskmanager\
 	$U/_killproc\
 	$U/_killtest\
+	$U/_proctest\
 
 
 ifeq ($(LAB),util)

@@ -1,13 +1,12 @@
 name: xv6 Automated Testing
 
 on:
+  # Every pushed branch is built and tested, and so is every pull request
+  # into main, so a broken merge shows up before it lands.
   push:
-    branches:
-      - testing-integration
-      - testing-integration
   pull_request:
     branches:
-      - testing-integration
+      - main
   workflow_dispatch:
 
 permissions:

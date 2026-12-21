@@ -2,6 +2,7 @@
 #include "kernel/stat.h"
 #include "kernel/procinfo.h"
 #include "user/user.h"
+#include "user/killproc.h"   // Member 6: safe termination (kp_terminate)
 
 #define MAX_PROCS 64
 
@@ -169,10 +170,26 @@ void sort_by_size(struct procinfo *procs, int n)
 
 
 
+// Member 3's summary statistics, shown from the menu.
+void print_stats(void)
+{
+    struct procstats st;
+
+    if(getprocstats(&st) < 0){
+        printf("Error getting statistics\n");
+        return;
+    }
+    printf("\nTotal: %d | Running: %d | Runnable: %d | Sleeping: %d | Zombie: %d | Used: %d\n",
+           st.total, st.running, st.runnable, st.sleeping, st.zombie, st.used);
+    printf("Total memory: %lu bytes\n", st.totalsz);
+}
+
 int main(void)
 {
     char buf[16];
-    struct procinfo procs[MAX_PROCS];
+    // static, not on the stack: 64 records = 2560 bytes and the xv6 user
+    // stack is a single 4096-byte page.
+    static struct procinfo procs[MAX_PROCS];
     int n, choice;
 
     while(1){
@@ -191,7 +208,9 @@ int main(void)
         printf("4. Filter by process state\n");
         printf("5. Sort by PID\n");
         printf("6. Sort by Size\n");
-        printf("7. Exit\n");
+        printf("7. Kill process\n");
+        printf("8. Show statistics\n");
+        printf("9. Exit\n");
 
         printf("Choose an option: ");
         gets(buf, sizeof(buf));
@@ -252,6 +271,14 @@ int main(void)
             print_processes(procs, n);
         }
         else if(choice == 7){
+            printf("Enter PID to terminate: ");
+            gets(buf, sizeof(buf));
+            kp_terminate(buf);
+        }
+        else if(choice == 8){
+            print_stats();
+        }
+        else if(choice == 9){
             printf("Exiting taskmanager...\n");
             break;
         }

@@ -35,6 +35,10 @@ def run(vm):
     check('killtest self-checks', re.search(r'killtest: [1-9]\d* passed, 0 failed', output))
     check('reject invalid PID', 'Error:' in send('killproc abc', SHELL))
     check('protect init', 'Refused:' in send('killproc 1', SHELL))
+    output = send('proctest auto', SHELL)
+    check('proctest integration tests', 'proctest: ALL TESTS PASSED' in output)
+    for line in re.findall(r'(?m)^\s*FAIL .*$', output):
+        print('   ', line.strip(), flush=True)
     send('taskmanager', MENU)
     base = rows(choose(1))
     check('refresh lists expected programs', {'init','sh','taskmanager'} <= {p[4] for p in base})
@@ -55,7 +59,35 @@ def run(vm):
         check('ascending '+name+' and same PIDs', len(data)>=3 and ids(data)==ids(base)
               and values==sorted(values))
     check('invalid menu choice', 'Invalid choice' in choose(99))
-    check('exit to shell', 'Exiting taskmanager' in send(7,SHELL))
+    check('exit to shell', 'Exiting taskmanager' in send(9,SHELL))
+
+    # Member 7: kill and statistics from the taskmanager menu, against a
+    # real background process started by proctest.
+    vm.sendline('proctest sleep 1 120 &')
+    vm.expect(r'started sleeper pid (\d+)', timeout=60)
+    target = int(vm.match.group(1))
+    vm.sendline('')
+    vm.expect(SHELL, timeout=60)
+    send('taskmanager', MENU)
+    listed = rows(choose(1))
+    check('background sleeper listed as SLEEPING',
+          any(p[0] == target and p[2] == 'SLEEPING' for p in listed))
+    check('statistics option', 'Total:' in choose(8))
+    ASK_PID = 'Enter PID to terminate: '
+    ASK_YN = r'\[y/n\]: '
+    check('kill option refuses init', 'Refused:' in choose(7, ASK_PID, 1))
+    check('kill option rejects bad PID', 'Error:' in choose(7, ASK_PID, 'abc'))
+    check('kill option rejects missing PID', 'Error:' in choose(7, ASK_PID, 999999))
+    send(7, ASK_PID)
+    send(target, ASK_YN)
+    check('kill option can be cancelled', 'Cancelled.' in send('n', MENU))
+    send(7, ASK_PID)
+    send(target, ASK_YN)
+    check('kill option terminates the sleeper', f'Success: PID {target}' in send('y', MENU))
+    zombies = rows(choose(4, '5. ZOMBIE', 5))
+    check('killed sleeper is ZOMBIE until its parent waits',
+          any(p[0] == target for p in zombies))
+    check('exit to shell again', 'Exiting taskmanager' in send(9, SHELL))
     print(f'{sum(results)} passed, {len(results)-sum(results)} failed')
     return 0 if all(results) else 1
 

@@ -595,6 +595,12 @@ kkill(int pid)
 {
   struct proc *p;
 
+  // Unused slots have pid 0. Without this check kill(0) would mark an
+  // unused slot as killed, and the next process created in that slot
+  // would die as soon as it started. (Found by proctest.)
+  if(pid <= 0)
+    return -1;
+
   for(p = proc; p < &proc[NPROC]; p++){
     acquire(&p->lock);
     if(p->pid == pid){
