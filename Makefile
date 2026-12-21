@@ -195,7 +195,10 @@ UPROGS=\
 	$U/_logstress\
 	$U/_forphan\
 	$U/_dorphan\
-
+	$U/_procstat\
+	$U/_taskmanager\
+	$U/_killproc\
+	$U/_killtest\
 
 
 ifeq ($(LAB),util)

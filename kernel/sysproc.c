@@ -6,6 +6,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "procinfo.h"
 
 uint64
 sys_exit(void)
@@ -57,7 +58,10 @@ sys_sbrk(void)
     // memory, vmfault() will allocate it.
     if(addr + n < addr)
       return -1;
-    myproc()->sz += n;
+   struct proc *p=myproc();
+  acquire(&p->lock);
+  p->sz+=n;
+release(&p->lock);
   }
   return addr;
 }
@@ -104,4 +108,55 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_getprocs(void)
+{
+  uint64 uaddr;
+  int max, cap, n;
+  struct procinfo *kbuf;
+
+  argaddr(0, &uaddr);
+  argint(1, &max);
+
+  if(uaddr == 0 || max <= 0)
+    return -1;
+
+  cap = PGSIZE / sizeof(struct procinfo);
+
+  if(cap <= 0)
+    return -1;
+  if(max > cap)
+    max = cap;
+
+  kbuf = kalloc();
+  if(kbuf == 0)
+    return -1;
+
+  n = collect_procs(kbuf, max);
+  
+  if(n < 0 || copyout(myproc()->pagetable, uaddr, (char*)kbuf, n * sizeof(struct procinfo)) < 0)
+    n = -1;
+
+  kfree((char*)kbuf);
+  return n;
+}
+
+uint64
+sys_getprocstats(void)
+{
+  uint64 uaddr;
+  struct procstats st;
+
+  argaddr(0, &uaddr);
+  if(uaddr == 0)
+    return -1;
+
+  // Gather under the process locks, copy to user space with no locks held.
+  if(collect_stats(&st) < 0)
+    return -1;
+  if(copyout(myproc()->pagetable, uaddr, (char*)&st, sizeof(st)) < 0)
+    return -1;
+  return st.total;
 }

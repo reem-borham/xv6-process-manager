@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "procinfo.h"
 
 struct cpu cpus[NCPU];
 
@@ -247,7 +248,10 @@ growproc(int n)
   } else if(n < 0){
     sz = uvmdealloc(p->pagetable, sz, sz + n);
   }
-  p->sz = sz;
+ acquire(&p->lock);
+ p->sz=sz;
+ release(&p->lock);
+
   return 0;
 }
 
@@ -684,4 +688,72 @@ procdump(void)
     printf("%d %s %s", p->pid, state, p->name);
     printf("\n");
   }
+}
+
+
+// Fill out[] with a snapshot of every in-use process (at most max).
+// Returns the number of records written, or -1 on bad arguments.
+//
+// Locking: wait_lock protects p->parent, so it is taken once up front.
+// Lock order is wait_lock -> p->lock, the same as kwait()/kexit(), so
+// this cannot deadlock against them. Holding wait_lock also keeps the
+// parent from being freed while we read its pid.
+int
+collect_procs(struct procinfo *out, int max)
+{
+  struct proc *p;
+  int count = 0;
+
+  if(out == 0 || max <= 0)
+    return -1;
+
+  acquire(&wait_lock);
+  for(p = proc; p < &proc[NPROC]; p++){
+    if(count >= max)
+      break;
+    acquire(&p->lock);
+    if(p->state != UNUSED){
+      memset(&out[count], 0, sizeof(struct procinfo));
+      out[count].pid = p->pid;
+      out[count].state = p->state;
+      safestrcpy(out[count].name, p->name, sizeof(out[count].name));
+      out[count].ppid = p->parent ? p->parent->pid : 0;  // init has no parent
+      out[count].sz = p->sz;                             // user memory, bytes
+      count++;
+    }
+    release(&p->lock);
+  }
+  release(&wait_lock);
+  return count;
+}
+
+// Fill *out with process counts per state, in one pass so the numbers
+// are consistent with each other (the per-state counts add up to total).
+// UNUSED slots are not counted. Returns out->total.
+int
+collect_stats(struct procstats *out)
+{
+  struct proc *p;
+
+  if(out == 0)
+    return -1;
+
+  memset(out, 0, sizeof(struct procstats));
+  for(p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);
+    switch(p->state){
+    case USED:     out->used++;     break;
+    case SLEEPING: out->sleeping++; break;
+    case RUNNABLE: out->runnable++; break;
+    case RUNNING:  out->running++;  break;
+    case ZOMBIE:   out->zombie++;   break;
+    default:
+      release(&p->lock);
+      continue;                     // UNUSED: not counted
+    }
+    out->total++;
+    out->totalsz += p->sz;
+    release(&p->lock);
+  }
+  return out->total;
 }
