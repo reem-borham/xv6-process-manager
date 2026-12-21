@@ -5,6 +5,7 @@ Exit codes: 0 passed, 1 failed checks, 2 incomplete run.
 """
 import re
 import sys
+import time
 from pathlib import Path
 import pexpect
 
@@ -35,6 +36,10 @@ def run(vm):
     check('killtest self-checks', re.search(r'killtest: [1-9]\d* passed, 0 failed', output))
     check('reject invalid PID', 'Error:' in send('killproc abc', SHELL))
     check('protect init', 'Refused:' in send('killproc 1', SHELL))
+    output = send('proctest auto', SHELL)
+    check('proctest integration tests', 'proctest: ALL TESTS PASSED' in output)
+    for line in re.findall(r'(?m)^\s*FAIL .*$', output):
+        print('   ', line.strip(), flush=True)
     send('taskmanager', MENU)
     base = rows(choose(1))
     check('refresh lists expected programs', {'init','sh','taskmanager'} <= {p[4] for p in base})
@@ -55,7 +60,45 @@ def run(vm):
         check('ascending '+name+' and same PIDs', len(data)>=3 and ids(data)==ids(base)
               and values==sorted(values))
     check('invalid menu choice', 'Invalid choice' in choose(99))
-    check('exit to shell', 'Exiting taskmanager' in send(7,SHELL))
+    check('exit to shell', 'Exiting taskmanager' in send(9,SHELL))
+
+    # Member 7: kill and statistics from the taskmanager menu, against a
+    # real background process started by proctest.
+    # xv6 printf writes one character at a time, so the background
+    # program's output gets mixed with the shell prompt ("pid 1$ 5").
+    # Do not parse it: find the sleeper in taskmanager's own list instead.
+    vm.sendline('proctest sleep 1 120 &')
+    time.sleep(3)
+    vm.sendline('')
+    vm.expect(SHELL, timeout=60)
+    send('taskmanager', MENU)
+    listed = rows(choose(1))
+    ours = [p for p in listed if p[4] == 'proctest']
+    kids = [p for p in ours if p[1] in {q[0] for q in ours}]
+    check('background sleeper listed as SLEEPING',
+          len(kids) == 1 and kids[0][2] == 'SLEEPING')
+    if len(kids) != 1:
+        print('    proctest rows seen:', ours, flush=True)
+        send(9, SHELL)
+        print(f'{sum(results)} passed, {len(results)-sum(results)} failed')
+        return 1
+    target = kids[0][0]
+    check('statistics option', 'Total:' in choose(8))
+    ASK_PID = 'Enter PID to terminate: '
+    ASK_YN = r'\[y/n\]: '
+    check('kill option refuses init', 'Refused:' in choose(7, ASK_PID, 1))
+    check('kill option rejects bad PID', 'Error:' in choose(7, ASK_PID, 'abc'))
+    check('kill option rejects missing PID', 'Error:' in choose(7, ASK_PID, 999999))
+    send(7, ASK_PID)
+    send(target, ASK_YN)
+    check('kill option can be cancelled', 'Cancelled.' in send('n', MENU))
+    send(7, ASK_PID)
+    send(target, ASK_YN)
+    check('kill option terminates the sleeper', f'Success: PID {target}' in send('y', MENU))
+    zombies = rows(choose(4, '5. ZOMBIE', 5))
+    check('killed sleeper is ZOMBIE until its parent waits',
+          any(p[0] == target for p in zombies))
+    check('exit to shell again', 'Exiting taskmanager' in send(9, SHELL))
     print(f'{sum(results)} passed, {len(results)-sum(results)} failed')
     return 0 if all(results) else 1
 
