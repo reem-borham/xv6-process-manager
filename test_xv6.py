@@ -5,6 +5,7 @@ Exit codes: 0 passed, 1 failed checks, 2 incomplete run.
 """
 import re
 import sys
+import time
 from pathlib import Path
 import pexpect
 
@@ -63,15 +64,25 @@ def run(vm):
 
     # Member 7: kill and statistics from the taskmanager menu, against a
     # real background process started by proctest.
+    # xv6 printf writes one character at a time, so the background
+    # program's output gets mixed with the shell prompt ("pid 1$ 5").
+    # Do not parse it: find the sleeper in taskmanager's own list instead.
     vm.sendline('proctest sleep 1 120 &')
-    vm.expect(r'started sleeper pid (\d+)', timeout=60)
-    target = int(vm.match.group(1))
+    time.sleep(3)
     vm.sendline('')
     vm.expect(SHELL, timeout=60)
     send('taskmanager', MENU)
     listed = rows(choose(1))
+    ours = [p for p in listed if p[4] == 'proctest']
+    kids = [p for p in ours if p[1] in {q[0] for q in ours}]
     check('background sleeper listed as SLEEPING',
-          any(p[0] == target and p[2] == 'SLEEPING' for p in listed))
+          len(kids) == 1 and kids[0][2] == 'SLEEPING')
+    if len(kids) != 1:
+        print('    proctest rows seen:', ours, flush=True)
+        send(9, SHELL)
+        print(f'{sum(results)} passed, {len(results)-sum(results)} failed')
+        return 1
+    target = kids[0][0]
     check('statistics option', 'Total:' in choose(8))
     ASK_PID = 'Enter PID to terminate: '
     ASK_YN = r'\[y/n\]: '
